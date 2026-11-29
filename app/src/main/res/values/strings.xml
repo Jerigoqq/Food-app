@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">My Food Kitchen</string>
+    <string name="business_tagline">Delicious Food at Just ₹99.</string>
+    <string name="price_badge_99">₹99</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="nav_menu">Menu</string>
+    <string name="nav_orders">My Orders</string>
+    <string name="nav_admin">Owner Admin</string>
+    <string name="search_hint">Search noodles, dosa, rolls, burger…</string>
+    <string name="checkout_title">Checkout &amp; Delivery</string>
+    <string name="place_order">Place Order</string>
+    <string name="live_gps_consent_title">Share Live GPS Location</string>
+    <string name="live_gps_consent_desc">Allow My Food Kitchen to track your live delivery pin while your order is active. Tracking stops automatically once delivered or cancelled.</string>
+</resources>

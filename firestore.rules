@@ -1,0 +1,194 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email_verified == true &&
+             'email' in request.auth.token &&
+             request.auth.token.email == 'gk29857@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 20 &&
+             data.defaultAddress is string && data.defaultAddress.size() >= 5 && data.defaultAddress.size() <= 300 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdminUser(data) {
+      return data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             data.role in ['OWNER', 'ADMIN'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidOrderStatus(status) {
+      return status in ['NEW', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'];
+    }
+
+    function isActiveOrderStatus(status) {
+      return status in ['NEW', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY'];
+    }
+
+    function isValidOrder(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 80 &&
+             data.customerPhone is string && data.customerPhone.size() >= 7 && data.customerPhone.size() <= 20 &&
+             data.deliveryAddress is string && data.deliveryAddress.size() >= 5 && data.deliveryAddress.size() <= 300 &&
+             data.instructions is string && data.instructions.size() <= 250 &&
+             data.items is list && data.items.size() >= 1 && data.items.size() <= 30 &&
+             data.items[0] is map &&
+             data.items[0].menuItemId is string && data.items[0].menuItemId.size() >= 1 && data.items[0].menuItemId.size() <= 64 &&
+             data.items[0].name is string && data.items[0].name.size() >= 1 && data.items[0].name.size() <= 80 &&
+             data.items[0].unitPrice == 99 &&
+             data.items[0].quantity is int && data.items[0].quantity >= 1 && data.items[0].quantity <= 50 &&
+             data.totalItems is int && data.totalItems >= 1 && data.totalItems <= 200 &&
+             data.totalAmount is int && data.totalAmount == data.totalItems * 99 &&
+             isValidOrderStatus(data.status) &&
+             data.trackingConsent is bool &&
+             data.hasLocation is bool &&
+             (data.latitude is float || data.latitude is int) && data.latitude >= -90 && data.latitude <= 90 &&
+             (data.longitude is float || data.longitude is int) && data.longitude >= -180 && data.longitude <= 180 &&
+             (!('locationUpdatedAt' in data) || (data.locationUpdatedAt is timestamp && data.locationUpdatedAt <= request.time)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 3. Users Collection (Customer Profiles)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'name', 'phone', 'defaultAddress', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'phone', 'defaultAddress', 'email', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'defaultAddress', 'email', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // 4. Admins Collection (Owner/Admin Access Control)
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
+
+      allow create: if isBootstrappedAdmin() &&
+                       isValidId(adminUid) &&
+                       incoming().keys().hasAll(['email', 'role', 'createdAt']) &&
+                       incoming().keys().hasOnly(['email', 'role', 'createdAt']) &&
+                       isValidAdminUser(incoming());
+
+      allow update: if isBootstrappedAdmin() &&
+                       isValidId(adminUid) &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidAdminUser(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role']);
+
+      allow delete: if isBootstrappedAdmin() && isValidId(adminUid);
+    }
+
+    // 5. Orders Collection (Customer Orders + Live GPS Tracking)
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'NEW' &&
+                       incoming().keys().hasAll([
+                         'userId', 'customerName', 'customerPhone', 'deliveryAddress',
+                         'instructions', 'items', 'totalItems', 'totalAmount',
+                         'status', 'trackingConsent', 'hasLocation', 'latitude', 'longitude',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'customerName', 'customerPhone', 'deliveryAddress',
+                         'instructions', 'items', 'totalItems', 'totalAmount',
+                         'status', 'trackingConsent', 'hasLocation', 'latitude', 'longitude',
+                         'locationUpdatedAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidOrder(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       isValidOrder(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Tier 1 (Admin): Manage order lifecycle status
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         ) ||
+                         // Tier 2a (Customer): Live GPS update while order is active and consent is granted
+                         (
+                           existing().userId == request.auth.uid &&
+                           isActiveOrderStatus(existing().status) &&
+                           incoming().trackingConsent == true &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'trackingConsent', 'hasLocation', 'latitude', 'longitude', 'locationUpdatedAt', 'updatedAt'
+                           ])
+                         ) ||
+                         // Tier 2b (Customer): Explicitly disable live tracking consent on active order
+                         (
+                           existing().userId == request.auth.uid &&
+                           isActiveOrderStatus(existing().status) &&
+                           incoming().trackingConsent == false &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['trackingConsent', 'updatedAt'])
+                         ) ||
+                         // Tier 2c (Customer): Cancel own NEW order before acceptance
+                         (
+                           existing().userId == request.auth.uid &&
+                           existing().status == 'NEW' &&
+                           incoming().status == 'CANCELLED' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if false;
+    }
+  }
+}

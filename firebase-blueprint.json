@@ -1,0 +1,194 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Customer profile and saved delivery details for My Food Kitchen.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user."
+        },
+        "name": {
+          "type": "string",
+          "description": "Customer full name."
+        },
+        "phone": {
+          "type": "string",
+          "description": "Customer mobile number."
+        },
+        "defaultAddress": {
+          "type": "string",
+          "description": "Default delivery street address and landmark."
+        },
+        "email": {
+          "type": "string",
+          "description": "Google account email address."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "name", "phone", "defaultAddress", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized business owner or admin account entry.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Verified admin email."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["OWNER", "ADMIN"],
+          "description": "Admin role."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin entry was created."
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "OrderItem": {
+      "title": "OrderItem",
+      "description": "A single ₹99 dish line item inside an order.",
+      "type": "object",
+      "properties": {
+        "menuItemId": {
+          "type": "string",
+          "description": "Menu item identifier."
+        },
+        "name": {
+          "type": "string",
+          "description": "Dish display name."
+        },
+        "unitPrice": {
+          "type": "integer",
+          "description": "Fixed price per item in INR (99)."
+        },
+        "quantity": {
+          "type": "integer",
+          "description": "Number of plates/portions ordered."
+        }
+      },
+      "required": ["menuItemId", "name", "unitPrice", "quantity"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Food delivery order with live GPS tracking state.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the customer who placed the order."
+        },
+        "customerName": {
+          "type": "string",
+          "description": "Customer full name."
+        },
+        "customerPhone": {
+          "type": "string",
+          "description": "Customer mobile phone number."
+        },
+        "deliveryAddress": {
+          "type": "string",
+          "description": "Complete delivery address."
+        },
+        "instructions": {
+          "type": "string",
+          "description": "Optional order or delivery instructions."
+        },
+        "items": {
+          "type": "array",
+          "description": "List of ordered dishes (each ₹99)."
+        },
+        "totalItems": {
+          "type": "integer",
+          "description": "Total quantity of items ordered."
+        },
+        "totalAmount": {
+          "type": "integer",
+          "description": "Total order amount in INR (totalItems * 99)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["NEW", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"],
+          "description": "Current lifecycle status of the order."
+        },
+        "trackingConsent": {
+          "type": "boolean",
+          "description": "Whether customer explicitly granted permission for live GPS tracking."
+        },
+        "hasLocation": {
+          "type": "boolean",
+          "description": "Whether GPS coordinates have been captured for this order."
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Customer live GPS latitude."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Customer live GPS longitude."
+        },
+        "locationUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last GPS coordinate update."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the order was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the order was last modified."
+        }
+      },
+      "required": [
+        "userId",
+        "customerName",
+        "customerPhone",
+        "deliveryAddress",
+        "instructions",
+        "items",
+        "totalItems",
+        "totalAmount",
+        "status",
+        "trackingConsent",
+        "hasLocation",
+        "latitude",
+        "longitude",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Customer profile documents scoped to the authenticated user."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Owner/admin authorization registry."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer food orders with live GPS location tracking."
+    }
+  }
+}

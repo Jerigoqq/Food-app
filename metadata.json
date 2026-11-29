@@ -1,0 +1,6 @@
+{
+  "name": "My Food Kitchen",
+  "description": "Affordable food delivery app for My Food Kitchen — every item at ₹99, with live GPS order tracking and owner admin dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
